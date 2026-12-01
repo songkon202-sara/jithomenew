@@ -3794,16 +3794,24 @@ async function openModal(id){
       :p.next_inject_date||p.next_date
     const correctedDays=Math.round((new Date(correctedNextDate+'T00:00:00')-new Date(todayStr+'T00:00:00'))/86400000)
     const chip=daysChip(correctedDays)
+    // นัดที่เลยวันแล้วแต่ยังไม่ได้ฉีด = รายการที่ตรงกับวันนัดของผู้ป่วย (ไม่มีนัดในอนาคต)
+    const missedDate=!futureRecs.length&&p.next_inject_date&&p.next_inject_date<todayStr?p.next_inject_date:null
+    const isMissedRec=h=>!!missedDate&&h.record_type!=='visit'&&h.injection_date===missedDate
+    const latestDoneId=pastRecs.find(h=>!isMissedRec(h))?.id
     const histHtml=hist.slice(0,8).map((h)=>{
       const isFuture=h.injection_date>todayStr
-      const isFirstPast=!isFuture&&pastRecs[0]?.id===h.id
-      const dotColor=isFuture?'#f59e0b':isFirstPast?'var(--primary)':'var(--border)'
+      const isMissed=!isFuture&&isMissedRec(h)
+      const isFirstPast=!isFuture&&!isMissed&&latestDoneId===h.id
+      const dotColor=isFuture?'#f59e0b':isMissed?'#dc2626':isFirstPast?'var(--primary)':'var(--border)'
       const typeLabel=h.record_type==='visit'?'🏡 เยี่ยมบ้าน':'💉 ฉีดยา'
       const typeBadge=`<span style="font-size:10px;background:${h.record_type==='visit'?'#fff7ed':'#f0fdf4'};color:${h.record_type==='visit'?'#c2410c':'#15803d'};padding:1px 6px;border-radius:4px;font-weight:700">${typeLabel}</span>`
-      const badge=isFuture
+      const badge=isMissed
+        ?`<span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:700">⚠️ นัดที่ยังไม่ได้ฉีด · เกิน ${Math.round((new Date(todayStr+'T00:00:00')-new Date(missedDate+'T00:00:00'))/86400000)} วัน</span>`
+        :isFuture
         ?`<span style="font-size:10px;background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:4px;font-weight:700">📅 นัดหมาย</span> ${typeBadge}`
         :isFirstPast?`<span style="font-size:10px;background:var(--primary-lt);color:var(--primary);padding:1px 6px;border-radius:4px;font-weight:700">ล่าสุด</span> ${typeBadge}`:typeBadge
-      const rowBg=isFuture?'background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px;margin-bottom:4px':''
+      const rowBg=isMissed?'background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px;margin-bottom:4px'
+        :isFuture?'background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px;margin-bottom:4px':''
       return`
     <div class="history-item" id="hist-${h.id}" style="${rowBg}">
       <div class="history-dot" style="background:${dotColor};margin-top:5px"></div>
@@ -3817,6 +3825,7 @@ async function openModal(id){
         </div>
         <div style="font-size:11px;color:var(--text3);margin-top:1px">${esc(h.group_label||'')}${h.interval_str?` · ${h.record_type==='visit'?'🏡 นัดเยี่ยม':'💉 นัด'}${esc(h.interval_str)}`:''}</div>
         ${h.note?`<div class="history-note">${esc(h.note)}</div>`:''}
+        ${isMissed&&canDo('record')?`<div style="font-size:11px;color:#b91c1c;margin-top:2px">ฉีดแล้วให้กด "+ บันทึก" ใส่วันที่ฉีดจริง</div>`:''}
         ${h.recorded_by?`<div style="font-size:10px;color:var(--text3);margin-top:2px">👤 ${esc(h.recorded_by)}</div>`:''}
         <div id="edit-rec-${h.id}" style="display:none;background:#f0f9ff;border:1px solid rgba(10,126,164,.2);border-radius:8px;padding:10px;margin-top:8px">
           <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px">แก้ไขรายการ</div>
