@@ -676,35 +676,30 @@ function filterPts() {
   _ptShown=0
   const cnt=document.getElementById('pt-count')
   if(cnt)cnt.textContent=window._dead?`⚫ ผู้เสียชีวิต ${_ptFiltered.length} ราย (ไม่นับในนัดและสถิติ)`:(df!=='all'||window._rf||gf!=='all'||vf!=='all'||q)?`พบ ${_ptFiltered.length} ราย`:''
-  if(!window._dead){
-    const src=allPatients
-    const baseGF=src.filter(p=>{
-      if(vf==='__none__'?String(p.village||'').trim():(vf!=='all'&&p.village!==vf))return false
-      if(df==='has'&&!hasDiseaseCode(p))return false
-      if(df==='none'&&hasDiseaseCode(p))return false
-      if(window._rf&&riskFilled(p))return false
-      if(window._af==='yes'&&!p.aosomo_visible)return false
-      if(window._af==='no'&&p.aosomo_visible)return false
-      if(q&&!(p.name||'').toLowerCase().includes(q))return false
-      return true
-    })
-    _setTxt('[data-gf="all"]',`ทั้งหมด (${baseGF.length})`)
-    _setTxt('[data-gf="red"]',`🔴 แดง (${baseGF.filter(p=>p.group_color==='red').length})`)
-    _setTxt('[data-gf="yellow"]',`🟡 เหลือง (${baseGF.filter(p=>p.group_color==='yellow').length})`)
-    _setTxt('[data-gf="green"]',`🟢 เขียว (${baseGF.filter(p=>p.group_color==='green').length})`)
-    const baseAF=src.filter(p=>{
-      if(gf!=='all'&&p.group_color!==gf)return false
-      if(vf==='__none__'?String(p.village||'').trim():(vf!=='all'&&p.village!==vf))return false
-      if(df==='has'&&!hasDiseaseCode(p))return false
-      if(df==='none'&&hasDiseaseCode(p))return false
-      if(window._rf&&riskFilled(p))return false
-      if(q&&!(p.name||'').toLowerCase().includes(q))return false
-      return true
-    })
-    const sharedN=baseAF.filter(p=>p.aosomo_visible).length
-    _setTxt('[data-af="yes"]',`🏡 ส่งให้ อสม. แล้ว (${sharedN})`)
-    _setTxt('[data-af="no"]',`🙈 อสม. ไม่เห็น (${baseAF.length-sharedN})`)
+  const m=(p,skip)=>{
+    if(skip!=='gf'&&gf!=='all'&&p.group_color!==gf)return false
+    if(vf==='__none__'?String(p.village||'').trim():(vf!=='all'&&p.village!==vf))return false
+    if(skip!=='df'&&df==='has'&&!hasDiseaseCode(p))return false
+    if(skip!=='df'&&df==='none'&&hasDiseaseCode(p))return false
+    if(skip!=='rf'&&window._rf&&riskFilled(p))return false
+    if(skip!=='af'&&window._af==='yes'&&!p.aosomo_visible)return false
+    if(skip!=='af'&&window._af==='no'&&p.aosomo_visible)return false
+    if(q&&!(p.name||'').toLowerCase().includes(q))return false
+    return true
   }
+  const baseGF=allPatients.filter(p=>m(p,'gf'))
+  _setTxt('[data-gf="all"]',`ทั้งหมด (${baseGF.length})`)
+  _setTxt('[data-gf="red"]',`🔴 แดง (${baseGF.filter(p=>p.group_color==='red').length})`)
+  _setTxt('[data-gf="yellow"]',`🟡 เหลือง (${baseGF.filter(p=>p.group_color==='yellow').length})`)
+  _setTxt('[data-gf="green"]',`🟢 เขียว (${baseGF.filter(p=>p.group_color==='green').length})`)
+  const baseDF=allPatients.filter(p=>m(p,'df')), hasN=baseDF.filter(hasDiseaseCode).length
+  _setTxt('[data-df="has"]',`🩺 กลุ่มป่วย (${hasN})`)
+  _setTxt('[data-df="none"]',`🛡️ กลุ่มเสี่ยง (${baseDF.length-hasN})`)
+  _setTxt('#rf-chip',`🚩 ยังไม่กรอกปัจจัยเสี่ยง (${allPatients.filter(p=>m(p,'rf')&&!riskFilled(p)).length})`)
+  _setTxt('#dead-chip',`⚫ เสียชีวิต (${_deceasedPatients.filter(p=>m(p)).length})`)
+  const baseAF=allPatients.filter(p=>m(p,'af')), sharedN=baseAF.filter(p=>p.aosomo_visible).length
+  _setTxt('[data-af="yes"]',`🏡 ส่งให้ อสม. แล้ว (${sharedN})`)
+  _setTxt('[data-af="no"]',`🙈 อสม. ไม่เห็น (${baseAF.length-sharedN})`)
   renderShareBar()
   renderPtPage()
 }
