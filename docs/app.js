@@ -588,6 +588,10 @@ function renderDashboard(el) {
       <div class="stat-num" style="color:var(--yellow)">🟡 ${yc}</div>
       <div class="stat-label">กลุ่มสีเหลือง</div>
     </div>
+    <div class="stat-card" style="background:var(--green-lt);border:1px solid var(--green-bd)">
+      <div class="stat-num" style="color:var(--green)">🟢 ${gc}</div>
+      <div class="stat-label">กลุ่มสีเขียว</div>
+    </div>
   </div>
   ${overdue.length?`<div class="section-hd"><h3>⚠️ เกินวันนัด (${overdue.length} ราย)</h3></div>${overdue.slice(0,5).map(patientCard).join('')}${overdue.length>5?`<div style="text-align:center;padding:8px"><button onclick="navigate('patients')" class="btn btn-outline" style="font-size:12px;padding:6px 16px">ดูทั้งหมด ${overdue.length} ราย</button></div>`:''}`:``}
   ${todayPts.length?`<div class="section-hd" style="margin-top:8px"><h3>📅 วันนี้ (${todayPts.length} ราย)</h3></div>${todayPts.map(patientCard).join('')}`:``}
