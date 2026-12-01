@@ -673,6 +673,8 @@ function filterPts() {
     if(da!==db)return da-db
     const ra=_colorRank[a.group_color]||4, rb=_colorRank[b.group_color]||4
     if(ra!==rb)return ra-rb
+    const sa=a.aosomo_visible?0:1, sb2=b.aosomo_visible?0:1
+    if(sa!==sb2)return sa-sb2
     return parseInt(a.days_until||9999)-parseInt(b.days_until||9999)
   })
   _ptShown=0
