@@ -652,6 +652,7 @@ function renderPatients(el) {
   </div>`
   filterPts()
 }
+function _setTxt(sel,t){const e=document.querySelector(sel);if(e)e.textContent=t}
 function filterPts() {
   const q=(document.getElementById('pt-search')?.value||'').toLowerCase()
   const gf=window._gf||'all', vf=window._vf||'all', df=window._df||'all'
@@ -687,10 +688,10 @@ function filterPts() {
       if(q&&!(p.name||'').toLowerCase().includes(q))return false
       return true
     })
-    document.querySelector('[data-gf="all"]')?.textContent=`ทั้งหมด (${baseGF.length})`
-    document.querySelector('[data-gf="red"]')?.textContent=`🔴 แดง (${baseGF.filter(p=>p.group_color==='red').length})`
-    document.querySelector('[data-gf="yellow"]')?.textContent=`🟡 เหลือง (${baseGF.filter(p=>p.group_color==='yellow').length})`
-    document.querySelector('[data-gf="green"]')?.textContent=`🟢 เขียว (${baseGF.filter(p=>p.group_color==='green').length})`
+    _setTxt('[data-gf="all"]',`ทั้งหมด (${baseGF.length})`)
+    _setTxt('[data-gf="red"]',`🔴 แดง (${baseGF.filter(p=>p.group_color==='red').length})`)
+    _setTxt('[data-gf="yellow"]',`🟡 เหลือง (${baseGF.filter(p=>p.group_color==='yellow').length})`)
+    _setTxt('[data-gf="green"]',`🟢 เขียว (${baseGF.filter(p=>p.group_color==='green').length})`)
     const baseAF=src.filter(p=>{
       if(gf!=='all'&&p.group_color!==gf)return false
       if(vf==='__none__'?String(p.village||'').trim():(vf!=='all'&&p.village!==vf))return false
@@ -701,8 +702,8 @@ function filterPts() {
       return true
     })
     const sharedN=baseAF.filter(p=>p.aosomo_visible).length
-    document.querySelector('[data-af="yes"]')?.textContent=`🏡 ส่งให้ อสม. แล้ว (${sharedN})`
-    document.querySelector('[data-af="no"]')?.textContent=`🙈 อสม. ไม่เห็น (${baseAF.length-sharedN})`
+    _setTxt('[data-af="yes"]',`🏡 ส่งให้ อสม. แล้ว (${sharedN})`)
+    _setTxt('[data-af="no"]',`🙈 อสม. ไม่เห็น (${baseAF.length-sharedN})`)
   }
   renderShareBar()
   renderPtPage()
