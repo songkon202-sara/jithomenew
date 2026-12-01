@@ -1,0 +1,45 @@
+name: Check code
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install checkers
+        run: npm install --no-save --prefix .github eslint@9.17.0 globals@15.14.0 esbuild@0.24.2
+
+      - name: Syntax check (app.js, sw.js)
+        run: |
+          for f in docs/*.js; do node --check "$f"; done
+
+      - name: Extract inline scripts from index.html
+        run: |
+          python3 - <<'PY'
+          import re
+          h = open('docs/index.html', encoding='utf-8').read()
+          blocks = re.findall(r'<script(?![^>]*src)[^>]*>(.*?)</script>', h, re.S)
+          open('.github/inline.js', 'w', encoding='utf-8').write('\n;\n'.join(blocks))
+          PY
+          node --check .github/inline.js
+
+      - name: ESLint (undefined names, duplicate keys, etc.)
+        run: .github/node_modules/.bin/eslint -c .github/eslint.config.mjs docs/app.js docs/sw.js .github/inline.js
+
+      - name: Edge Functions syntax
+        run: |
+          for f in supabase/functions/*/index.ts; do
+            echo "$f"
+            .github/node_modules/.bin/esbuild --loader=ts --log-level=error < "$f" > /dev/null
+          done
