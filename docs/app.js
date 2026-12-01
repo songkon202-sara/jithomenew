@@ -675,7 +675,7 @@ function filterPts() {
     if(ra!==rb)return ra-rb
     const sa=a.aosomo_visible?0:1, sb2=b.aosomo_visible?0:1
     if(sa!==sb2)return sa-sb2
-    return parseInt(a.days_until||9999)-parseInt(b.days_until||9999)
+    return parseInt(a.days_until??9999)-parseInt(b.days_until??9999)
   })
   _ptShown=0
   const cnt=document.getElementById('pt-count')
@@ -3466,7 +3466,7 @@ async function generateMonthlyReport(){
   <div class="stat-grid">
     <div class="stat"><div class="stat-n">${(docAppts||[]).length}</div><div class="stat-l">นัดพบแพทย์</div></div>
     <div class="stat"><div class="stat-n red">${refers.length}</div><div class="stat-l">ส่งต่อ รพ.</div></div>
-    <div class="stat"><div class="stat-n green">${pts.filter(p=>parseInt(p.days_until||0)>=0&&parseInt(p.days_until||0)<=7).length}</div><div class="stat-l">นัดใน 7 วัน</div></div>
+    <div class="stat"><div class="stat-n green">${pts.filter(p=>p.days_until!=null&&parseInt(p.days_until)>=0&&parseInt(p.days_until)<=7).length}</div><div class="stat-l">นัดใน 7 วัน</div></div>
     <div class="stat"><div class="stat-n">${Object.keys(byVillage).length}</div><div class="stat-l">หมู่บ้าน</div></div>
   </div>
   ${overdue.length?`<h2>⚠️ ผู้ป่วยเกินนัด (${overdue.length} ราย)</h2>
