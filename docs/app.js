@@ -476,7 +476,9 @@ async function getPatients() {
     return da-db
   }).filter((p,i,arr)=>arr.findIndex(x=>x.id===p.id)===i)
   _deceasedPatients = all.filter(p=>p.deceased_date)
-  return all.filter(p=>!p.deceased_date)
+  const alive = all.filter(p=>!p.deceased_date)
+  _ptCache = alive; _ptCacheAt = Date.now()
+  return alive
 }
 // ค่าที่แสดงได้ก่อน login (ไม่มี token) — ตาราง app_settings อ่านได้เฉพาะผู้ที่ login แล้ว
 async function getPublicSettings() {
@@ -4141,6 +4143,8 @@ async function deleteRecord(id,patientId){
     }
     await sb.from('patients').update({next_inject_date:nextInject}).eq('id',patientId)
   }
+  allPatients=await getPatients()
+  if(document.getElementById('pt-list'))filterPts()
   await openModal(patientId)
 }
 
