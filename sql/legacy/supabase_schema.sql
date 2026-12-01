@@ -1,3 +1,4 @@
+-- ⛔ ห้ามรัน: ไฟล์เก่าก่อนระบบความปลอดภัย (sql/security/) — รันแล้วจะเปิดข้อมูลผู้ป่วยหรือข้าม RLS ดู sql/legacy/README.md
 -- ═══════════════════════════════════════════════════════════════
 -- JitHome — Supabase Schema (PostgreSQL)
 -- รัน SQL นี้ใน Supabase SQL Editor ก่อนรัน grants และ import
