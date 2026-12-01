@@ -4101,22 +4101,43 @@ async function saveEditRecord(id,patientId){
 }
 
 async function deleteRecord(id,patientId){
-  const{data:rec}=await sb.from('injection_records').select('record_type').eq('id',id).single()
+  const{data:rec}=await sb.from('injection_records').select('record_type,injection_date,created_at').eq('id',id).single()
   const recLabel=rec?.record_type==='visit'?'เยี่ยมบ้าน':'ฉีดยา'
   if(!confirm(`ลบรายการ${recLabel}นี้ออกจากประวัติ?\nการดำเนินการนี้ไม่สามารถย้อนกลับได้`))return
+  const isVisit=rec?.record_type==='visit'
+  // บันทึกฉีดยา 1 ครั้งสร้างนัดถัดไปอัตโนมัติพร้อมกัน (ไม่มีหมายเหตุ, created_at ห่างกันไม่กี่วินาที)
+  const sameSave=(a,b)=>a&&b&&Math.abs(new Date(a)-new Date(b))<60000
+  let partner=null
+  if(rec&&!isVisit){
+    const{data:later}=await sb.from('injection_records').select('id,injection_date,created_at,note,record_type')
+      .eq('patient_id',patientId).gt('injection_date',rec.injection_date).order('injection_date',{ascending:true})
+    partner=(later||[]).find(r=>r.record_type!=='visit'&&!String(r.note||'').trim()&&sameSave(r.created_at,rec.created_at))||null
+  }
+  const delPartner=!!partner&&confirm(`ลบนัดครั้งถัดไป (${thDate(partner.injection_date)}) ที่สร้างพร้อมรายการนี้ด้วยไหม?\n\nกด "ตกลง" ถ้ารายการนี้ลงผิด (ยังไม่ได้ฉีดจริง) ระบบจะคืนวันนัดเดิมให้\nกด "ยกเลิก" เพื่อเก็บนัดนี้ไว้`)
   const{error}=await sb.from('injection_records').delete().eq('id',id)
   if(error){alert('เกิดข้อผิดพลาด: '+error.message);return}
   auditLog('delete_record','injection_records',id,{patient_id:patientId,record_type:rec?.record_type})
+  if(delPartner){
+    const{error:e2}=await sb.from('injection_records').delete().eq('id',partner.id)
+    if(e2)alert('ลบนัดครั้งถัดไปไม่สำเร็จ: '+e2.message)
+    else auditLog('delete_record','injection_records',partner.id,{patient_id:patientId,record_type:partner.record_type,auto_appointment:true})
+  }
   // หาวันนัดที่เหลืออยู่ แล้วอัปเดต patients
   const today=todayISO()
-  const{data:remaining}=await sb.from('injection_records')
-    .select('injection_date,record_type').eq('patient_id',patientId)
-    .gt('injection_date',today).order('injection_date',{ascending:true})
-  const nextVisit=(remaining||[]).find(r=>r.record_type==='visit')?.injection_date||null
-  const nextInject=(remaining||[]).find(r=>r.record_type!=='visit')?.injection_date||null
-  if(rec?.record_type==='visit'){
+  const{data:rows}=await sb.from('injection_records')
+    .select('injection_date,record_type,created_at').eq('patient_id',patientId).order('injection_date',{ascending:true})
+  const remaining=rows||[]
+  if(isVisit){
+    const nextVisit=remaining.find(r=>r.record_type==='visit'&&r.injection_date>today)?.injection_date||null
     await sb.from('patients').update({next_visit_date:nextVisit}).eq('id',patientId)
   } else {
+    const inj=remaining.filter(r=>r.record_type!=='visit')
+    let nextInject=inj.find(r=>r.injection_date>today)?.injection_date||null
+    // ลบรายการที่ลงผิดแล้ว → คืนนัดเดิม (แม้เลยวันแล้ว) ถ้ารายการล่าสุดเป็นนัดที่สร้างอัตโนมัติ
+    if(!nextInject&&delPartner){
+      const last=inj[inj.length-1]
+      if(last&&inj.some(r=>r!==last&&r.injection_date<last.injection_date&&sameSave(r.created_at,last.created_at)))nextInject=last.injection_date
+    }
     await sb.from('patients').update({next_inject_date:nextInject}).eq('id',patientId)
   }
   await openModal(patientId)
