@@ -176,6 +176,14 @@ function daysToIntervalStr(days){
 function addDaysToDate(dateStr,days){
   const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+days);return localISO(d)
 }
+// "1 เดือน" / "3 เดือน" = วันที่เดิมของเดือนถัดไป (31 ม.ค. + 1 เดือน → วันสุดท้ายของ ก.พ.)
+function addIntervalToDate(dateStr,intervalStr){
+  const m=/(\d+)\s*เดือน/.exec(intervalStr||'')
+  if(!m)return addDaysToDate(dateStr,parseInterval(intervalStr))
+  const[y,mo,d]=dateStr.split('-').map(Number), n=parseInt(m[1])
+  const last=new Date(y,mo-1+n+1,0).getDate()
+  return localISO(new Date(y,mo-1+n,Math.min(d,last)))
+}
 function syncNextDateFromInterval(fromId,intId,nextId){
   const from=document.getElementById(fromId)?.value
   const intEl=document.getElementById(intId)
@@ -184,7 +192,7 @@ function syncNextDateFromInterval(fromId,intId,nextId){
   const days=parseInterval(intEl.value)
   // "ไม่มีนัด" → ล้างวันนัดครั้งต่อไป
   if(days<=0){if(nextEl._flatpickr)nextEl._flatpickr.clear();else nextEl.value='';return}
-  const nd=addDaysToDate(from,days)
+  const nd=addIntervalToDate(from,intEl.value)
   if(nextEl._flatpickr)nextEl._flatpickr.setDate(nd,true);else nextEl.value=nd
 }
 function syncIntervalFromNextDate(fromId,nextId,intId){
@@ -4488,7 +4496,7 @@ async function saveModalRecord(pid,gcOld){
   const {interval_str,interval_days}=getIntervalAndDays('rec-date','rec-interval','rec-next-date')
   // คำนวณวันนัดถัดไปจาก interval ถ้าไม่ได้เลือกปฏิทิน
   const _pickedNext=document.getElementById('rec-next-date')?.value||''
-  const nextDate=_pickedNext||( date&&interval_days>0?(()=>{const d=new Date(date+'T00:00:00');d.setDate(d.getDate()+interval_days);return localISO(d)})():'' )
+  const nextDate=_pickedNext||( date&&interval_days>0?addIntervalToDate(date,interval_str):'' )
   btn.disabled=true;btn.textContent='กำลังบันทึก...'
   try{
     const record_type=window._modalRecType||'injection'
