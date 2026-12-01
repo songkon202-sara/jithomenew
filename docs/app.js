@@ -4099,6 +4099,8 @@ async function saveEditRecord(id,patientId){
       // "ไม่มีนัด" → ล้างวันนัดของผู้ป่วย
       await sb.from('patients').update(rec?.record_type==='visit'?{next_visit_date:null}:{next_inject_date:null}).eq('id',patientId)
     }
+    allPatients=await getPatients()
+    if(document.getElementById('pt-list'))filterPts()
     await openModal(patientId)
   }catch(e){btn.textContent='❌ '+e.message;btn.disabled=false}
 }
