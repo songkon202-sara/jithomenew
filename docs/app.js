@@ -675,6 +675,35 @@ function filterPts() {
   _ptShown=0
   const cnt=document.getElementById('pt-count')
   if(cnt)cnt.textContent=window._dead?`⚫ ผู้เสียชีวิต ${_ptFiltered.length} ราย (ไม่นับในนัดและสถิติ)`:(df!=='all'||window._rf||gf!=='all'||vf!=='all'||q)?`พบ ${_ptFiltered.length} ราย`:''
+  if(!window._dead){
+    const src=allPatients
+    const baseGF=src.filter(p=>{
+      if(vf==='__none__'?String(p.village||'').trim():(vf!=='all'&&p.village!==vf))return false
+      if(df==='has'&&!hasDiseaseCode(p))return false
+      if(df==='none'&&hasDiseaseCode(p))return false
+      if(window._rf&&riskFilled(p))return false
+      if(window._af==='yes'&&!p.aosomo_visible)return false
+      if(window._af==='no'&&p.aosomo_visible)return false
+      if(q&&!(p.name||'').toLowerCase().includes(q))return false
+      return true
+    })
+    document.querySelector('[data-gf="all"]')?.textContent=`ทั้งหมด (${baseGF.length})`
+    document.querySelector('[data-gf="red"]')?.textContent=`🔴 แดง (${baseGF.filter(p=>p.group_color==='red').length})`
+    document.querySelector('[data-gf="yellow"]')?.textContent=`🟡 เหลือง (${baseGF.filter(p=>p.group_color==='yellow').length})`
+    document.querySelector('[data-gf="green"]')?.textContent=`🟢 เขียว (${baseGF.filter(p=>p.group_color==='green').length})`
+    const baseAF=src.filter(p=>{
+      if(gf!=='all'&&p.group_color!==gf)return false
+      if(vf==='__none__'?String(p.village||'').trim():(vf!=='all'&&p.village!==vf))return false
+      if(df==='has'&&!hasDiseaseCode(p))return false
+      if(df==='none'&&hasDiseaseCode(p))return false
+      if(window._rf&&riskFilled(p))return false
+      if(q&&!(p.name||'').toLowerCase().includes(q))return false
+      return true
+    })
+    const sharedN=baseAF.filter(p=>p.aosomo_visible).length
+    document.querySelector('[data-af="yes"]')?.textContent=`🏡 ส่งให้ อสม. แล้ว (${sharedN})`
+    document.querySelector('[data-af="no"]')?.textContent=`🙈 อสม. ไม่เห็น (${baseAF.length-sharedN})`
+  }
   renderShareBar()
   renderPtPage()
 }
