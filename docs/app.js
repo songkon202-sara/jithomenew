@@ -669,6 +669,8 @@ function filterPts() {
   })
   const _colorRank={red:1,yellow:2,green:3}
   _ptFiltered.sort((a,b)=>{
+    const da=hasDiseaseCode(a)?0:1, db=hasDiseaseCode(b)?0:1
+    if(da!==db)return da-db
     const ra=_colorRank[a.group_color]||4, rb=_colorRank[b.group_color]||4
     if(ra!==rb)return ra-rb
     return parseInt(a.days_until||9999)-parseInt(b.days_until||9999)
@@ -760,7 +762,12 @@ function renderPtPage(){
   const chunk=_ptFiltered.slice(0,_ptShown+PT_PAGE_SIZE)
   _ptShown=chunk.length
   const hasMore=_ptShown<_ptFiltered.length
-  list.innerHTML=chunk.map(patientCard).join('')+
+  const sickN=_ptFiltered.filter(hasDiseaseCode).length
+  const head=(sick)=>`<div style="display:flex;align-items:baseline;gap:8px;margin:14px 2px 8px;padding-bottom:6px;border-bottom:2px solid var(--border,#e2e8f0)"><span style="font-size:15px;font-weight:800;color:var(--text,#0f172a)">${sick?'🩺 กลุ่มป่วย':'🛡️ กลุ่มเสี่ยง'}</span><span style="font-size:12px;color:var(--text3)">${sick?sickN:_ptFiltered.length-sickN} ราย</span></div>`
+  list.innerHTML=chunk.map((p,i)=>{
+    const sick=hasDiseaseCode(p)
+    return (i===0||sick!==hasDiseaseCode(chunk[i-1])?head(sick):'')+patientCard(p)
+  }).join('')+
     (hasMore?`<div style="text-align:center;padding:16px"><button onclick="renderPtPage()" style="padding:10px 28px;border-radius:10px;border:1.5px solid var(--primary);background:#fff;color:var(--primary);font-size:13px;font-weight:700;cursor:pointer;font-family:'Sarabun',sans-serif">โหลดเพิ่ม (${_ptFiltered.length-_ptShown} รายการ)</button></div>`:'')
 }
 function setGF(gf){window._gf=gf;document.querySelectorAll('[data-gf]').forEach(e=>e.classList.toggle('active',e.dataset.gf===gf));filterPts()}
