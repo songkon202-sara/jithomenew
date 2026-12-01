@@ -666,6 +666,12 @@ function filterPts() {
     if(q&&!(p.name||'').toLowerCase().includes(q))return false
     return true
   })
+  const _colorRank={red:1,yellow:2,green:3}
+  _ptFiltered.sort((a,b)=>{
+    const ra=_colorRank[a.group_color]||4, rb=_colorRank[b.group_color]||4
+    if(ra!==rb)return ra-rb
+    return parseInt(a.days_until||9999)-parseInt(b.days_until||9999)
+  })
   _ptShown=0
   const cnt=document.getElementById('pt-count')
   if(cnt)cnt.textContent=window._dead?`⚫ ผู้เสียชีวิต ${_ptFiltered.length} ราย (ไม่นับในนัดและสถิติ)`:(df!=='all'||window._rf||gf!=='all'||vf!=='all'||q)?`พบ ${_ptFiltered.length} ราย`:''
