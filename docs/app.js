@@ -564,9 +564,9 @@ function renderDashboard(el) {
     <p>${esc(hospitalName)}</p>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       <button class="pill-btn pill-all" onclick="navigate('patients')">ผู้ป่วยทั้งหมด <span class="pill-count">${pts.length}</span></button>
-      <button class="pill-btn pill-overdue" onclick="navigate('patients')">เกินนัด <span class="pill-count">${overdue.length}</span></button>
-      <button class="pill-btn pill-today">วันนี้ <span class="pill-count">${todayPts.length}</span></button>
-      <button class="pill-btn pill-week" onclick="navigate('patients')">7 วัน <span class="pill-count-g">${soon7.length}</span></button>
+      <button class="pill-btn pill-overdue" onclick="goPtNF('overdue')">เกินนัด <span class="pill-count">${overdue.length}</span></button>
+      <button class="pill-btn pill-today" onclick="goPtNF('today')">วันนี้ <span class="pill-count">${todayPts.length}</span></button>
+      <button class="pill-btn pill-week" onclick="goPtNF('week')">7 วัน <span class="pill-count-g">${soon7.length}</span></button>
     </div>
   </div>
   <div class="stats-grid">
@@ -609,6 +609,7 @@ function renderPatients(el) {
   const pts = allPatients
   const villages=[...new Set(pts.map(p=>p.village).filter(Boolean))].sort(villageSort)
   window._gf='all'; window._vf='all'; window._df='all'; window._rf=false; window._dead=false; window._af='all'
+  window._nf=window._pendingNF||null; window._pendingNF=null
   const shared=pts.filter(p=>p.aosomo_visible).length
   const showShare=_aosomoVisReady&&canDo('record')
   const noCode=pts.filter(p=>!hasDiseaseCode(p)).length
@@ -647,11 +648,20 @@ function renderPatients(el) {
     <button class="filter-chip" data-af="no" onclick="setAF('no')">🙈 อสม. ไม่เห็น (${pts.length-shared})</button>
   </div>
   <div id="share-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-2px 0 10px"></div>`:''}
+  ${window._nf?`<div id="nf-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--primary-lt,#e0f2fe);border:1px solid var(--border)"><span style="font-size:13px;font-weight:700;color:var(--primary)">📅 กำลังแสดง: ${NF_LABELS[window._nf]}</span><button onclick="clearNF()" style="margin-left:auto;padding:4px 10px;border-radius:8px;border:1.5px solid var(--border);background:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:'Sarabun',sans-serif">✕ แสดงทั้งหมด</button></div>`:''}
   <div id="pt-count" style="font-size:12px;color:var(--text3);margin:-4px 0 8px"></div>
   <div id="pt-list"></div>
   </div>`
   filterPts()
 }
+const NF_LABELS={overdue:'เกินนัด',today:'นัดวันนี้',week:'นัดภายใน 7 วัน'}
+function nfMatch(p){
+  if(p.days_until==null)return false
+  const d=parseInt(p.days_until)
+  return window._nf==='overdue'?d<0:window._nf==='today'?d===0:window._nf==='week'?(d>0&&d<=7):true
+}
+function goPtNF(nf){window._pendingNF=nf;navigate('patients')}
+function clearNF(){window._nf=null;document.getElementById('nf-row')?.remove();filterPts()}
 function _setTxt(sel,t){const e=document.querySelector(sel);if(e)e.textContent=t}
 function filterPts() {
   const q=(document.getElementById('pt-search')?.value||'').toLowerCase()
@@ -664,6 +674,7 @@ function filterPts() {
     if(window._rf&&riskFilled(p))return false
     if(window._af==='yes'&&!p.aosomo_visible)return false
     if(window._af==='no'&&p.aosomo_visible)return false
+    if(window._nf&&!nfMatch(p))return false
     if(q&&!(p.name||'').toLowerCase().includes(q))return false
     return true
   })
@@ -679,7 +690,7 @@ function filterPts() {
   })
   _ptShown=0
   const cnt=document.getElementById('pt-count')
-  if(cnt)cnt.textContent=window._dead?`⚫ ผู้เสียชีวิต ${_ptFiltered.length} ราย (ไม่นับในนัดและสถิติ)`:(df!=='all'||window._rf||gf!=='all'||vf!=='all'||q)?`พบ ${_ptFiltered.length} ราย`:''
+  if(cnt)cnt.textContent=window._dead?`⚫ ผู้เสียชีวิต ${_ptFiltered.length} ราย (ไม่นับในนัดและสถิติ)`:(df!=='all'||window._rf||gf!=='all'||vf!=='all'||window._nf||q)?`พบ ${_ptFiltered.length} ราย`:''
   const m=(p,skip)=>{
     if(skip!=='gf'&&gf!=='all'&&p.group_color!==gf)return false
     if(vf==='__none__'?String(p.village||'').trim():(vf!=='all'&&p.village!==vf))return false
@@ -688,6 +699,7 @@ function filterPts() {
     if(skip!=='rf'&&window._rf&&riskFilled(p))return false
     if(skip!=='af'&&window._af==='yes'&&!p.aosomo_visible)return false
     if(skip!=='af'&&window._af==='no'&&p.aosomo_visible)return false
+    if(window._nf&&!nfMatch(p))return false
     if(q&&!(p.name||'').toLowerCase().includes(q))return false
     return true
   }
