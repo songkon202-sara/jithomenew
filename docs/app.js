@@ -772,7 +772,7 @@ async function toggleAosomoVisible(id,fromCard){
 function renderPtPage(){
   const list=document.getElementById('pt-list')
   if(!list)return
-  if(!_ptFiltered.length){list.innerHTML='<div class="empty"><p>ไม่พบผู้ป่วย</p></div>';return}
+  if(!_ptFiltered.length){list.innerHTML=`<div class="empty"><p>${window._nf?`ไม่มีผู้ป่วย${NF_LABELS[window._nf]}`:'ไม่พบผู้ป่วย'}</p></div>`;return}
   const chunk=_ptFiltered.slice(0,_ptShown+PT_PAGE_SIZE)
   _ptShown=chunk.length
   const hasMore=_ptShown<_ptFiltered.length
