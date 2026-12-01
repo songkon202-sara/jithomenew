@@ -174,7 +174,7 @@ function daysToIntervalStr(days){
   return'3 เดือน'
 }
 function addDaysToDate(dateStr,days){
-  const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+days);return d.toISOString().slice(0,10)
+  const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+days);return localISO(d)
 }
 function syncNextDateFromInterval(fromId,intId,nextId){
   const from=document.getElementById(fromId)?.value
@@ -263,7 +263,8 @@ function showToast(msg,duration=2500){
   setTimeout(()=>t.remove(),duration)
 }
 function setSubtitle(el,text){if(!el)return;el.innerHTML=esc(text||'').replace(/\n/g,'<br>')}
-function todayISO() { return new Date().toISOString().slice(0,10) }
+function localISO(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function todayISO() { return localISO(new Date()) }
 // PDPA: ไม่แสดงเลขบัตรเต็มกับใคร (รวมแอดมิน) — หลังรัน 15_hide_national_id.sql
 // ฐานข้อมูลส่งมาแค่เลขที่ปิดไว้แล้ว (มี X) เลขเต็มอ่านผ่านแอป/API ไม่ได้
 function maskNationalId(id){
@@ -1027,8 +1028,8 @@ async function renderOverview(el) {
 
   const now=new Date(),yy=now.getFullYear(),mm=String(now.getMonth()+1).padStart(2,'0')
   const monthStart=`${yy}-${mm}-01`
-  const monthEnd=new Date(yy,now.getMonth()+1,1).toISOString().slice(0,10)
-  const sixAgo=new Date(yy,now.getMonth()-5,1).toISOString().slice(0,10)
+  const monthEnd=localISO(new Date(yy,now.getMonth()+1,1))
+  const sixAgo=localISO(new Date(yy,now.getMonth()-5,1))
   const thMonthName=TH_MONTHS_F[now.getMonth()+1]
   const dayOfMonth=now.getDate()
   const todayStr=todayISO()
@@ -2469,7 +2470,7 @@ async function dzLoad(type){
   const period=document.getElementById('dz-period-'+type)?.value
   if(period&&period!=='0'&&cfg.dateKey){
     const cut=new Date();cut.setDate(cut.getDate()-parseInt(period))
-    q=q.gte(cfg.dateKey,cut.toISOString().slice(0,10))
+    q=q.gte(cfg.dateKey,localISO(cut))
   }
   const{data,error}=await q
   if(error){list.innerHTML=`<div style="color:var(--red);font-size:12px;padding:8px">❌ ${esc(error.message)}</div>`;return}
@@ -3430,8 +3431,8 @@ async function generateColorReport(){
 async function generateMonthlyReport(){
   const now=new Date()
   const y=now.getFullYear(),m=now.getMonth()
-  const monthStart=new Date(y,m,1).toISOString().split('T')[0]
-  const monthEnd=new Date(y,m+1,1).toISOString().split('T')[0]
+  const monthStart=localISO(new Date(y,m,1))
+  const monthEnd=localISO(new Date(y,m+1,1))
   const thMonth=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม']
   const monthLabel=`${thMonth[m]} ${y+543}`
   const[{data:visits},{data:docAppts}]=await Promise.all([
@@ -3675,8 +3676,8 @@ async function exportVisitExcel(){
   if(!canDo('record')){alert('🔒 ไม่มีสิทธิ์ Export ข้อมูล');return}
   await loadXLSX()
   const now=new Date()
-  const defFrom=new Date(now.getFullYear(),now.getMonth()-5,1).toISOString().split('T')[0]
-  const defTo=now.toISOString().split('T')[0]
+  const defFrom=localISO(new Date(now.getFullYear(),now.getMonth()-5,1))
+  const defTo=localISO(now)
   const fromDate=prompt('ตั้งแต่วันที่ (YYYY-MM-DD):',defFrom)
   if(fromDate===null)return
   const toDate=prompt('ถึงวันที่ (YYYY-MM-DD):',defTo)
@@ -4481,7 +4482,7 @@ async function saveModalRecord(pid,gcOld){
   const {interval_str,interval_days}=getIntervalAndDays('rec-date','rec-interval','rec-next-date')
   // คำนวณวันนัดถัดไปจาก interval ถ้าไม่ได้เลือกปฏิทิน
   const _pickedNext=document.getElementById('rec-next-date')?.value||''
-  const nextDate=_pickedNext||( date&&interval_days>0?(()=>{const d=new Date(date+'T00:00:00');d.setDate(d.getDate()+interval_days);return d.toISOString().split('T')[0]})():'' )
+  const nextDate=_pickedNext||( date&&interval_days>0?(()=>{const d=new Date(date+'T00:00:00');d.setDate(d.getDate()+interval_days);return localISO(d)})():'' )
   btn.disabled=true;btn.textContent='กำลังบันทึก...'
   try{
     const record_type=window._modalRecType||'injection'
