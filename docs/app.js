@@ -3,7 +3,7 @@
 // ─── Date Picker (flatpickr) ──────────────────────────────────────
 function initDatePickers(){
   if(typeof flatpickr==='undefined')return
-  document.querySelectorAll('input[type="date"]:not(.flatpickr-input)').forEach(el=>{
+  document.querySelectorAll('input[type="date"]:not(.flatpickr-input):not([data-nofp])').forEach(el=>{
     flatpickr(el,{
       dateFormat:'Y-m-d',
       locale:'th',
@@ -202,6 +202,8 @@ function syncIntervalFromNextDate(fromId,nextId,intId){
   if(!from||!next||!intEl)return
   const days=Math.round((new Date(next+'T00:00:00')-new Date(from+'T00:00:00'))/86400000)
   if(days<=0)return
+  // วันนัดตรงกับรอบที่เลือกอยู่แล้ว (เช่น 1 เดือนจาก ก.พ. = 28 วัน) → ไม่เปลี่ยนเป็น "4 สัปดาห์"
+  if(parseInterval(intEl.value)>0&&next===addIntervalToDate(from,intEl.value))return
   const str=daysToIntervalStr(days)
   for(const o of intEl.options)if(o.textContent.trim()===str){o.selected=true;break}
 }
@@ -211,6 +213,7 @@ function getIntervalAndDays(fromDateId,intId,nextDateId){
   const intVal=document.getElementById(intId)?.value||'1 เดือน'
   if(from&&next){
     const days=Math.round((new Date(next+'T00:00:00')-new Date(from+'T00:00:00'))/86400000)
+    if(days>0&&parseInterval(intVal)>0&&next===addIntervalToDate(from,intVal))return{interval_str:intVal,interval_days:days}
     if(days>0)return{interval_str:daysToIntervalStr(days),interval_days:days}
   }
   return{interval_str:intVal,interval_days:parseInterval(intVal)}
@@ -844,19 +847,27 @@ function renderRiskGridRows(){
         <span id="rg-st-${p.id}" style="margin-left:auto;font-size:12px;white-space:nowrap"></span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px">🎂 <input type="date" id="rg-bd-${p.id}" value="${esc(p.birth_date||'')}" max="${todayISO()}" ${ch} style="padding:5px 6px;border:1px solid var(--border);border-radius:8px;font-size:13px"><span id="rg-age-${p.id}" style="color:var(--text3)">${age!=null?age+' ปี':''}</span></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px">🎂 <input type="date" data-nofp id="rg-bd-${p.id}" value="${esc(p.birth_date||'')}" max="${todayISO()}" ${ch} style="padding:5px 6px;border:1px solid var(--border);border-radius:8px;font-size:13px"><span id="rg-age-${p.id}" style="color:var(--text3)">${age!=null?age+' ปี':''}</span></label>
         <select id="rg-adl-${p.id}" ${ch} aria-label="ความสามารถ (ADL)" style="padding:5px 6px;border:1px solid var(--border);border-radius:8px;font-size:13px"><option value="">ADL — ไม่ระบุ</option>${ADL_GROUPS.map(g=>`<option value="${g.k}"${p.adl_group===g.k?' selected':''}>${g.icon} ${g.l}</option>`).join('')}</select>
         ${RISK_FLAGS.map(f=>`<label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer"><input type="checkbox" id="rg-${f.k}-${p.id}"${flags.includes(f.k)?' checked':''} ${ch}> ${f.icon} ${f.l}</label>`).join('')}
       </div>
     </div>`}).join(''):`<div class="empty"><p>${onlyEmpty?'กรอกครบทุกรายแล้ว 🎉':'ไม่มีผู้ป่วยตามตัวกรองนี้'}</p></div>`
   riskGridProgress()
 }
-async function saveRiskRow(id){
+const _riskSaveChain={}
+function saveRiskRow(id){
+  _riskSaveChain[id]=(_riskSaveChain[id]||Promise.resolve()).then(()=>_saveRiskRow(id))
+}
+async function _saveRiskRow(id){
   const st=document.getElementById('rg-st-'+id)
   const fields={
     birth_date:document.getElementById('rg-bd-'+id)?.value||null,
     adl_group:document.getElementById('rg-adl-'+id)?.value||null,
     risk_flags:RISK_FLAGS.filter(f=>document.getElementById(`rg-${f.k}-${id}`)?.checked).map(f=>f.k),
+  }
+  if(fields.birth_date&&(fields.birth_date>todayISO()||fields.birth_date<'1900-01-01')){
+    if(st){st.style.color='var(--red)';st.textContent='❌ วันเกิดไม่ถูกต้อง (ใช้ปี ค.ศ.)'}
+    return
   }
   const age=ageOf(fields.birth_date),ageEl=document.getElementById('rg-age-'+id)
   if(ageEl)ageEl.textContent=age!=null?age+' ปี':''
@@ -4196,13 +4207,14 @@ async function deleteRecord(id,patientId){
   const recLabel=rec?.record_type==='visit'?'เยี่ยมบ้าน':'ฉีดยา'
   if(!confirm(`ลบรายการ${recLabel}นี้ออกจากประวัติ?\nการดำเนินการนี้ไม่สามารถย้อนกลับได้`))return
   const isVisit=rec?.record_type==='visit'
+  const{data:curPt}=await sb.from('patients').select('next_inject_date,next_visit_date').eq('id',patientId).maybeSingle()
   // บันทึกฉีดยา 1 ครั้งสร้างนัดถัดไปอัตโนมัติพร้อมกัน (ไม่มีหมายเหตุ, created_at ห่างกันไม่กี่วินาที)
   const sameSave=(a,b)=>a&&b&&Math.abs(new Date(a)-new Date(b))<60000
   let partner=null
   if(rec&&!isVisit){
     const{data:later}=await sb.from('injection_records').select('id,injection_date,created_at,note,record_type')
       .eq('patient_id',patientId).gt('injection_date',rec.injection_date).order('injection_date',{ascending:true})
-    partner=(later||[]).find(r=>r.record_type!=='visit'&&!String(r.note||'').trim()&&sameSave(r.created_at,rec.created_at))||null
+    partner=(later||[]).find(r=>r.record_type!=='visit'&&r.injection_date>todayISO()&&!String(r.note||'').trim()&&sameSave(r.created_at,rec.created_at))||null
   }
   const delPartner=!!partner&&confirm(`ลบนัดครั้งถัดไป (${thDate(partner.injection_date)}) ที่สร้างพร้อมรายการนี้ด้วยไหม?\n\nกด "ตกลง" ถ้ารายการนี้ลงผิด (ยังไม่ได้ฉีดจริง) ระบบจะคืนวันนัดเดิมให้\nกด "ยกเลิก" เพื่อเก็บนัดนี้ไว้`)
   const{error}=await sb.from('injection_records').delete().eq('id',id)
@@ -4219,7 +4231,9 @@ async function deleteRecord(id,patientId){
     .select('injection_date,record_type,created_at').eq('patient_id',patientId).order('injection_date',{ascending:true})
   const remaining=rows||[]
   if(isVisit){
-    const nextVisit=remaining.find(r=>r.record_type==='visit'&&r.injection_date>today)?.injection_date||null
+    // นัดเยี่ยมเก็บไว้ที่ patients เท่านั้น — ลบประวัติเยี่ยมเก่าไม่ล้างนัดที่ตั้งไว้
+    const keepVisit=curPt?.next_visit_date&&curPt.next_visit_date!==rec?.injection_date?curPt.next_visit_date:null
+    const nextVisit=remaining.find(r=>r.record_type==='visit'&&r.injection_date>today)?.injection_date||keepVisit
     await sb.from('patients').update({next_visit_date:nextVisit}).eq('id',patientId)
   } else {
     const inj=remaining.filter(r=>r.record_type!=='visit')
@@ -4229,6 +4243,8 @@ async function deleteRecord(id,patientId){
       const last=inj[inj.length-1]
       if(last&&inj.some(r=>r!==last&&r.injection_date<last.injection_date&&sameSave(r.created_at,last.created_at)))nextInject=last.injection_date
     }
+    // ลบรายการอื่นที่ไม่ใช่นัดปัจจุบัน → คงนัดเดิมไว้ (รวมนัดที่เกินแล้ว)
+    if(!nextInject&&!delPartner&&curPt?.next_inject_date&&curPt.next_inject_date!==rec?.injection_date)nextInject=curPt.next_inject_date
     await sb.from('patients').update({next_inject_date:nextInject}).eq('id',patientId)
   }
   allPatients=await getPatients()
@@ -4601,7 +4617,7 @@ async function saveModalRecord(pid,gcOld){
     closeModal()
     allPatients=await getPatients()
     const el=document.getElementById('page-content')
-    if(el&&location.hash==='#patients')renderPatients(el)
+    if(el&&location.hash==='#patients'){if(document.getElementById('pt-list'))filterPts();else renderPatients(el)}
   }catch(e){btn.textContent='❌ '+e.message;btn.disabled=false}
 }
 
@@ -6323,7 +6339,7 @@ function _onRealtimeChange(payload){
       // กำลังกรอกตารางปัจจัยเสี่ยง — ไม่รีเฟรชหน้าทิ้ง
       if(document.getElementById('risk-grid'))return
       if(page==='dashboard')renderDashboard(el)
-      else if(page==='patients')renderPatients(el)
+      else if(page==='patients'){if(document.getElementById('pt-list'))filterPts();else renderPatients(el)}
       else if(page==='timeline')renderTimeline(el)
       else if(page==='overview')renderOverview(el)
       else if(page==='visit')renderVisit(el)
