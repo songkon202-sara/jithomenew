@@ -651,6 +651,7 @@ function renderPatients(el) {
     <button class="filter-chip" data-df="has" onclick="setDF('has')">🩺 กลุ่มป่วย (${pts.length-noCode})</button>
     <button class="filter-chip" data-df="none" onclick="setDF('none')">🛡️ กลุ่มเสี่ยง (${noCode})</button>
     ${_riskReady?`<button class="filter-chip" id="rf-chip" onclick="toggleRF()">🚩 ยังไม่กรอกปัจจัยเสี่ยง (${noRisk})</button>`:''}
+    ${_riskReady&&canDo('record')?`<button class="filter-chip" onclick="openRiskGrid()" style="border-color:#fb923c;color:#c2410c">📝 กรอกปัจจัยเสี่ยงแบบตาราง</button>`:''}
     ${_deceasedReady?`<button class="filter-chip" id="dead-chip" onclick="toggleDead()">⚫ เสียชีวิต (${_deceasedPatients.length})</button>`:''}
   </div>
   ${showShare?`<div class="filter-row">
@@ -801,6 +802,74 @@ function toggleDead(){window._dead=!window._dead;document.getElementById('dead-c
 function setAF(af){window._af=af;document.querySelectorAll('[data-af]').forEach(e=>e.classList.toggle('active',e.dataset.af===af));filterPts()}
 function toggleRF(){window._rf=!window._rf;document.getElementById('rf-chip')?.classList.toggle('active',window._rf);filterPts()}
 function setVF(vf){window._vf=vf;document.querySelectorAll('[data-vf]').forEach(e=>e.classList.toggle('active',e.dataset.vf===vf));filterPts()}
+
+// ─── ตารางกรอกปัจจัยเสี่ยง (หลายรายในหน้าเดียว · บันทึกทันทีที่แก้) ───
+let _riskGridIds=[]
+function openRiskGrid(){
+  const el=document.getElementById('page-content')
+  if(!el||!_riskReady||!canDo('record'))return
+  _riskGridIds=(window._dead?[]:_ptFiltered).map(p=>p.id)
+  el.innerHTML=`<div class="page" id="risk-grid">
+    <button onclick="navigate('patients')" style="background:none;border:none;color:var(--primary);font-size:13px;font-weight:700;cursor:pointer;padding:0;margin-bottom:8px;font-family:'Sarabun',sans-serif">← กลับหน้าผู้ป่วย</button>
+    <div class="page-title" style="margin-bottom:2px">📝 กรอกปัจจัยเสี่ยง</div>
+    <div class="page-sub">ตามตัวกรองที่เลือกไว้ ${_riskGridIds.length} ราย · แก้ช่องไหนบันทึกทันที</div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 12px">
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="rg-only-empty" onchange="renderRiskGridRows()"> แสดงเฉพาะที่ยังไม่กรอก</label>
+      <span id="rg-progress" style="font-size:12px;color:var(--text3)"></span>
+    </div>
+    <div id="rg-rows"></div>
+  </div>`
+  renderRiskGridRows()
+}
+function riskGridProgress(){
+  const pts=_riskGridIds.map(id=>allPatients.find(p=>p.id===id)).filter(Boolean)
+  const e=document.getElementById('rg-progress')
+  if(e)e.textContent=`กรอกแล้ว ${pts.filter(riskFilled).length} / ${pts.length} ราย`
+}
+function renderRiskGridRows(){
+  const box=document.getElementById('rg-rows')
+  if(!box)return
+  const onlyEmpty=document.getElementById('rg-only-empty')?.checked
+  const pts=_riskGridIds.map(id=>allPatients.find(p=>p.id===id)).filter(p=>p&&(!onlyEmpty||!riskFilled(p)))
+  const gcDot={red:'var(--red)',yellow:'var(--yellow)',green:'var(--green)'}
+  box.innerHTML=pts.length?pts.map(p=>{
+    const flags=Array.isArray(p.risk_flags)?p.risk_flags:[]
+    const age=ageOf(p.birth_date)
+    const ch=`onchange="saveRiskRow(${p.id})"`
+    return`<div id="rg-${p.id}" style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <span style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:${gcDot[p.group_color]||'var(--border)'}"></span>
+        <span style="font-size:14px;font-weight:700">${esc(p.name)}</span>
+        <span style="font-size:12px;color:var(--text3)">${esc(p.village||'')}${p.house_no?' · '+esc(p.house_no):''}</span>
+        <span id="rg-st-${p.id}" style="margin-left:auto;font-size:12px;white-space:nowrap"></span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px">🎂 <input type="date" id="rg-bd-${p.id}" value="${esc(p.birth_date||'')}" max="${todayISO()}" ${ch} style="padding:5px 6px;border:1px solid var(--border);border-radius:8px;font-size:13px"><span id="rg-age-${p.id}" style="color:var(--text3)">${age!=null?age+' ปี':''}</span></label>
+        <select id="rg-adl-${p.id}" ${ch} aria-label="ความสามารถ (ADL)" style="padding:5px 6px;border:1px solid var(--border);border-radius:8px;font-size:13px"><option value="">ADL — ไม่ระบุ</option>${ADL_GROUPS.map(g=>`<option value="${g.k}"${p.adl_group===g.k?' selected':''}>${g.icon} ${g.l}</option>`).join('')}</select>
+        ${RISK_FLAGS.map(f=>`<label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer"><input type="checkbox" id="rg-${f.k}-${p.id}"${flags.includes(f.k)?' checked':''} ${ch}> ${f.icon} ${f.l}</label>`).join('')}
+      </div>
+    </div>`}).join(''):`<div class="empty"><p>${onlyEmpty?'กรอกครบทุกรายแล้ว 🎉':'ไม่มีผู้ป่วยตามตัวกรองนี้'}</p></div>`
+  riskGridProgress()
+}
+async function saveRiskRow(id){
+  const st=document.getElementById('rg-st-'+id)
+  const fields={
+    birth_date:document.getElementById('rg-bd-'+id)?.value||null,
+    adl_group:document.getElementById('rg-adl-'+id)?.value||null,
+    risk_flags:RISK_FLAGS.filter(f=>document.getElementById(`rg-${f.k}-${id}`)?.checked).map(f=>f.k),
+  }
+  const age=ageOf(fields.birth_date),ageEl=document.getElementById('rg-age-'+id)
+  if(ageEl)ageEl.textContent=age!=null?age+' ปี':''
+  if(st){st.style.color='var(--text3)';st.textContent='⏳ กำลังบันทึก'}
+  _markOwnWrite(id)
+  const{data,error}=await sb.from('patients').update(fields).eq('id',id).select('id')
+  if(error||!data?.length){if(st){st.style.color='var(--red)';st.textContent='❌ '+(error?.message||'ไม่มีสิทธิ์บันทึก')}return}
+  const p=allPatients.find(x=>x.id===id);if(p)Object.assign(p,fields)
+  _ptCache=null
+  auditLog('edit_risk','patient',id,fields)
+  if(st){st.style.color='var(--green)';st.textContent='✅ บันทึกแล้ว'}
+  riskGridProgress()
+}
 
 // ─── Timeline ────────────────────────────────────────────────────
 function renderTimeline(el) {
@@ -6251,6 +6320,8 @@ function _onRealtimeChange(payload){
       allPatients=await getPatients()
       const el=document.getElementById('page-content')
       if(!el)return
+      // กำลังกรอกตารางปัจจัยเสี่ยง — ไม่รีเฟรชหน้าทิ้ง
+      if(document.getElementById('risk-grid'))return
       if(page==='dashboard')renderDashboard(el)
       else if(page==='patients')renderPatients(el)
       else if(page==='timeline')renderTimeline(el)
