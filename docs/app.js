@@ -33,9 +33,7 @@ const PAGES = ['dashboard','patients','timeline','overview','visit','admin','mem
 const STAFF_CHECKLIST = [
   ['s1','ประเมินอาการทางจิตเวช (สังเกต พูดคุย)'],
   ['s2','ตรวจสอบการรับประทานยาต่อเนื่อง'],
-  ['s9','ประเมินผลข้างเคียงของยา'],
   ['s3','ประเมินความเสี่ยงทำร้ายตนเอง / ผู้อื่น'],
-  ['s10','คัดกรองการใช้สุรา / สารเสพติด'],
   ['s4','ตรวจวัด V/S (ความดัน, ชีพจร)'],
   ['s5','ประเมินสภาพแวดล้อมบ้านและความปลอดภัย'],
   ['s6','ให้คำแนะนำ / ให้ความรู้ครอบครัว'],
@@ -1757,6 +1755,7 @@ async function openEditVisit(id){
   _visitType=v.visit_type||'aosomo'
   _visitChecks=[]
   _visitProblems=[]
+  _autoProblems=new Set()
   _redFlags=[]
   _ytAssess={ya:null,yati:null,sara:null}
   _assess10={}
@@ -4633,7 +4632,7 @@ function openVisitForm(type){
   if(type==='aosomo' && currentRole==='staff'){alert('เจ้าหน้าที่ ไม่มีสิทธิ์บันทึกแบบ อสม.');return}
   const ov=document.getElementById('visit-overlay'),ct=document.getElementById('visit-content')
   if(!ov||!ct)return
-  _visitType=type;_visitChecks=[];_visitProblems=[];_oasScores={s1:0,s2:0,s3:0};_redFlags=[];_ytAssess={ya:null,yati:null,sara:null};_assess10={};_mhAssess={twoq:{q1:null,q2:null,q3:null},rq:[5,5,5],st5:new Array(5).fill(null)};_gaf=null;_aims=new Array(12).fill(0);_cgb=new Array(12).fill(0);_medAdhere=null;_medReasons=[]
+  _visitType=type;_visitChecks=[];_visitProblems=[];_autoProblems=new Set();_referByAuto=false;_oasScores={s1:0,s2:0,s3:0};_redFlags=[];_ytAssess={ya:null,yati:null,sara:null};_assess10={};_mhAssess={twoq:{q1:null,q2:null,q3:null},rq:[5,5,5],st5:new Array(5).fill(null)};_gaf=null;_aims=new Array(12).fill(0);_cgb=new Array(12).fill(0);_medAdhere=null;_medReasons=[]
   const cl=type==='staff'?STAFF_CHECKLIST:AOSOMO_CHECKLIST
   const nameOpts=allPatients.map(p=>`<option value="${esc(p.name)}" data-village="${esc(p.village||'')}">`).join('')
   ct.innerHTML=`
@@ -4662,7 +4661,7 @@ function openVisitForm(type){
       <span id="prob-badge" style="padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:#fef2f2;color:#b91c1c;display:none">พบ <span id="prob-count">0</span> รายการ</span>
     </div>
     <div style="font-size:11px;color:var(--text3);margin-bottom:10px">กดเลือกปัญหาที่พบในการเยี่ยม — เลือกแล้วระบบจะเปิด "ส่งต่อ รพ." ให้ (ปิดได้)</div>
-    ${AOSOMO_PROBLEMS.map(([id,lbl])=>`<div class="check-item" onclick="toggleProblem('${id}')" style="border-color:#fecaca"><div class="check-box" id="pb-${id}" style="border-color:#fca5a5;background:#fff"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label" style="color:#9f1239">${esc(lbl)}</span></div>`).join('')}
+    ${AOSOMO_PROBLEMS.map(([id,lbl])=>`<div class="check-item" onclick="toggleProblem('${id}')" style="border-color:#fecaca"><div class="check-box" id="pb-${id}" style="border-color:#fca5a5;background:#fff"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label" style="color:#9f1239">${esc(lbl)} <span data-pb-auto="${id}" style="display:none;font-size:10px;font-weight:700;color:#b45309">· จากแบบประเมิน</span></span></div>`).join('')}
   </div>
   <div style="background:var(--bg);border-radius:10px;padding:12px 14px;margin-bottom:14px;border:1px solid var(--border)">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -4765,7 +4764,7 @@ function openVisitForm(type){
       <span id="prob-badge" style="padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:#fef2f2;color:#b91c1c;display:none">พบ <span id="prob-count">0</span> รายการ</span>
     </div>
     <div style="font-size:11px;color:var(--text3);margin-bottom:10px">กดเลือกปัญหาที่พบในการเยี่ยม — เลือกแล้วระบบจะเปิด "ส่งต่อ รพ." ให้ (ปิดได้)</div>
-    ${AOSOMO_PROBLEMS.map(([id,lbl])=>`<div class="check-item" onclick="toggleProblem('${id}')" style="border-color:#fecaca"><div class="check-box" id="pb-${id}" style="border-color:#fca5a5;background:#fff"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label" style="color:#9f1239">${esc(lbl)}</span></div>`).join('')}
+    ${AOSOMO_PROBLEMS.map(([id,lbl])=>`<div class="check-item" onclick="toggleProblem('${id}')" style="border-color:#fecaca"><div class="check-box" id="pb-${id}" style="border-color:#fca5a5;background:#fff"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label" style="color:#9f1239">${esc(lbl)} <span data-pb-auto="${id}" style="display:none;font-size:10px;font-weight:700;color:#b45309">· จากแบบประเมิน</span></span></div>`).join('')}
   </div>
   <div style="background:var(--bg);border-radius:10px;padding:12px 14px;margin-bottom:14px;border:1px solid var(--border)">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -4901,7 +4900,7 @@ function openVisitForm(type){
     </div>
     <div style="background:#fff;border-radius:8px;padding:10px 12px;border:1px solid var(--border)">
       <div style="font-size:12px;font-weight:700;margin-bottom:6px">อาการข้างเคียงที่สังเกตได้ (ถ้ามี)</div>
-      <input type="text" id="med-side-effects" placeholder="เช่น ง่วงมาก มือสั่น แข็งเกร็ง..." style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-family:'Sarabun',sans-serif;font-size:12px">
+      <input type="text" id="med-side-effects" oninput="syncAutoProblems()" placeholder="เช่น ง่วงมาก มือสั่น แข็งเกร็ง..." style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-family:'Sarabun',sans-serif;font-size:12px">
     </div>
 `:''}
   <!-- ยาดี · ญาติดี · ไม่ใช้สารเสพติด: ใช้ทั้งแบบ อสม. และเจ้าหน้าที่ -->
@@ -4938,7 +4937,7 @@ function openVisitForm(type){
   <div class="form-group"><label>📷 รูปถ่าย (ไม่บังคับ)</label>${photoPickHtml('v-photo',false)}<div id="v-photo-preview" style="margin-top:6px"></div></div>
   <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--red-lt);border:1px solid var(--red-bd);border-radius:8px;margin-bottom:14px">
     <div><div style="font-size:13px;font-weight:700;color:var(--red)">ต้องการส่งต่อ / รายงานเร่งด่วน</div><div style="font-size:11px;color:var(--text3)">กรณีพบความเสี่ยงสูง</div></div>
-    <label class="toggle"><input type="checkbox" id="v-refer"><span class="toggle-slider"></span></label>
+    <label class="toggle"><input type="checkbox" id="v-refer" onchange="_referByAuto=false"><span class="toggle-slider"></span></label>
   </div>
   <div style="display:flex;gap:10px">
     <button class="btn btn-primary" style="flex:1" id="v-save-btn" onclick="saveVisitRecord()">บันทึกการเยี่ยม</button>
@@ -4978,6 +4977,7 @@ function updateGAF(val){
   desc.textContent=txt
 }
 function setAIMS(idx,val){
+  queueMicrotask(syncAutoProblems)
   _aims[idx]=val
   for(let j=0;j<5;j++){
     const b=document.getElementById(`aims-${idx}-${j}`)
@@ -5002,6 +5002,7 @@ function setAIMS(idx,val){
 let _medAdhere=null
 let _medReasons=[]
 function setMedAdhere(taken){
+  queueMicrotask(syncAutoProblems)
   _medAdhere=taken
   const yes=document.getElementById('med-yes'),no=document.getElementById('med-no')
   const wrap=document.getElementById('med-missed-wrap')
@@ -5058,6 +5059,7 @@ function setCGB(idx,val){
 }
 // ── แบบประเมินสุขภาพใจ ──────────────────────────────────────
 function set2Q(q,val){
+  queueMicrotask(syncAutoProblems)
   _mhAssess.twoq[q]=val
   const yes=document.getElementById(`2q-yes-${q}`),no=document.getElementById(`2q-no-${q}`)
   if(yes)yes.style.cssText=yes.style.cssText.replace(/background:[^;]+/,val===1?'background:#fef2f2':'background:#f3f4f6')
@@ -5143,12 +5145,30 @@ function toggleCheck(id){
   if(idx===-1){_visitChecks.push(id);cb?.classList.add('checked')}else{_visitChecks.splice(idx,1);cb?.classList.remove('checked')}
   updateScore()
 }
-function toggleProblem(id){
+// ปัญหาที่พบที่ระบบติ๊กให้จากแบบประเมิน (ผู้ใช้กดเองเมื่อไร = เป็นของผู้ใช้ ระบบไม่แตะอีก)
+let _autoProblems=new Set(),_referByAuto=false
+function syncAutoProblems(){
+  const want=new Set()
+  if(_mhAssess?.twoq?.q3===1||(_oasScores.s1||0)>0)want.add('p7')
+  if(_redFlags.length)want.add('p8')
+  if((_oasScores.s2||0)>0||(_oasScores.s3||0)>0)want.add('p3')
+  if(_medAdhere===false||_ytAssess.ya===false)want.add('p2')
+  if(_aims.some(v=>v>0)||(document.getElementById('med-side-effects')?.value||'').trim())want.add('p10')
+  if(_ytAssess.sara===false)want.add('p9')
+  if(_ytAssess.yati===false)want.add('p4')
+  for(const id of want)if(!_visitProblems.includes(id)&&document.getElementById('pb-'+id)){_autoProblems.add(id);toggleProblem(id,true)}
+  for(const id of [..._autoProblems])if(!want.has(id)){_autoProblems.delete(id);if(_visitProblems.includes(id))toggleProblem(id,true)}
+  // ระบบเปิด "ส่งต่อ" ให้เอง แล้วไม่เหลือปัญหา → ปิดคืน (ถ้าผู้ใช้กดเองจะไม่แตะ)
+  if(_referByAuto&&!_visitProblems.length){const r=document.getElementById('v-refer');if(r)r.checked=false;_referByAuto=false}
+  document.querySelectorAll('[data-pb-auto]').forEach(e=>{e.style.display=_autoProblems.has(e.dataset.pbAuto)?'':'none'})
+}
+function toggleProblem(id,fromAuto){
+  if(!fromAuto&&_autoProblems.delete(id)){const h=document.querySelector(`[data-pb-auto="${id}"]`);if(h)h.style.display='none'}
   const idx=_visitProblems.indexOf(id),cb=document.getElementById('pb-'+id)
   if(idx===-1){_visitProblems.push(id);cb?.classList.add('checked')}else{_visitProblems.splice(idx,1);cb?.classList.remove('checked')}
   const badge=document.getElementById('prob-badge'),cnt=document.getElementById('prob-count')
   if(badge){badge.style.display=_visitProblems.length?'':'none';if(cnt)cnt.textContent=_visitProblems.length}
-  if(_visitProblems.length>0){const r=document.getElementById('v-refer');if(r)r.checked=true}
+  if(_visitProblems.length>0){const r=document.getElementById('v-refer');if(r&&!r.checked){r.checked=true;_referByAuto=!!fromAuto}}
 }
 function updateScore(){
   const cl=_visitType==='staff'?STAFF_CHECKLIST:AOSOMO_CHECKLIST,n=_visitChecks.length,max=cl.length,pct=max>0?n/max:0
@@ -5158,6 +5178,7 @@ function updateScore(){
   const b=document.getElementById('score-badge');if(b){b.textContent=`${n}/${max} · ${lbl}`;b.style.background=bg;b.style.color=clr}
 }
 function setOAS(sid,score){
+  queueMicrotask(syncAutoProblems)
   _oasScores[sid]=score
   // อัพเดตสไตล์ปุ่มในแถวนั้น
   for(let i=0;i<=3;i++){
@@ -5193,6 +5214,7 @@ function updateOASBadge(){
 }
 
 function toggleRedFlag(id,found){
+  queueMicrotask(syncAutoProblems)
   if(found){
     if(!_redFlags.includes(id))_redFlags.push(id)
   }else{
@@ -5223,6 +5245,7 @@ function toggleRedFlag(id,found){
   if(refer&&hasRisk)refer.checked=true
 }
 function setYT(key, isGood){
+  queueMicrotask(syncAutoProblems)
   _ytAssess[key]=isGood
   const goodBtn=document.getElementById('yt-good-'+key)
   const badBtn=document.getElementById('yt-bad-'+key)
