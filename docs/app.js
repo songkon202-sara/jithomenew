@@ -33,7 +33,9 @@ const PAGES = ['dashboard','patients','timeline','overview','visit','admin','mem
 const STAFF_CHECKLIST = [
   ['s1','ประเมินอาการทางจิตเวช (สังเกต พูดคุย)'],
   ['s2','ตรวจสอบการรับประทานยาต่อเนื่อง'],
+  ['s9','ประเมินผลข้างเคียงของยา'],
   ['s3','ประเมินความเสี่ยงทำร้ายตนเอง / ผู้อื่น'],
+  ['s10','คัดกรองการใช้สุรา / สารเสพติด'],
   ['s4','ตรวจวัด V/S (ความดัน, ชีพจร)'],
   ['s5','ประเมินสภาพแวดล้อมบ้านและความปลอดภัย'],
   ['s6','ให้คำแนะนำ / ให้ความรู้ครอบครัว'],
@@ -44,15 +46,19 @@ const AOSOMO_CHECKLIST = [
   ['a1','ผู้ป่วยอยู่บ้าน ไม่หายออกไปจากชุมชน'],
   ['a2','รับประทานยาตามที่แพทย์สั่งทุกวัน'],
   ['a3','ไม่มีอาการก้าวร้าว หรือพฤติกรรมผิดปกติ'],
-  ['a4','ครอบครัวดูแลได้ ไม่ทอดทิ้ง'],
+  ['a4','มีผู้ดูแล และผู้ดูแลดูแลได้'],
   ['a5','มีนัดฉีดยาตามกำหนด (ทราบวันนัด)'],
   ['a6','สภาพบ้านสะอาด ปลอดภัย ไม่มีสิ่งอันตราย'],
 ]
 const AOSOMO_PROBLEMS = [
-  ['p1','ผู้ป่วยหายออกจากชุมชน / ไม่พบตัว'],
-  ['p2','ขาดยา / ไม่รับประทานยาตามแพทย์สั่ง'],
+  ['p7','⚠️ พูดถึงการตาย / มีความคิดหรือพยายามทำร้ายตนเอง'],
+  ['p8','อาการทางจิตกำเริบ (หูแว่ว หลงผิด ไม่นอนหลายวัน)'],
   ['p3','พบอาการก้าวร้าว / พฤติกรรมผิดปกติ'],
-  ['p4','ครอบครัวทอดทิ้ง / ดูแลผู้ป่วยไม่ได้'],
+  ['p1','ไม่พบผู้ป่วย / ออกจากบ้านไปไม่ทราบที่อยู่'],
+  ['p2','ขาดยา / ไม่รับประทานยาตามแพทย์สั่ง'],
+  ['p10','มีผลข้างเคียงจากยา (ตัวแข็ง มือสั่น ง่วงมาก)'],
+  ['p9','ดื่มสุรา / ใช้สารเสพติด'],
+  ['p4','ไม่มีผู้ดูแล / ผู้ดูแลดูแลไม่ไหว'],
   ['p5','ขาดนัดฉีดยา / ไม่ทราบวันนัด'],
   ['p6','สภาพบ้านไม่ปลอดภัย / มีสิ่งอันตราย'],
 ]
@@ -1680,7 +1686,7 @@ function renderVisitList(visits){
   return visits.map(v=>{
     const cl=v.visit_type==='staff'?STAFF_CHECKLIST:AOSOMO_CHECKLIST
     const pct=cl.length?v.score/cl.length:0
-    const[bg,clr,lbl]=pct>=0.8?['var(--green-lt)','var(--green)','ปกติดี']:pct>=0.5?['var(--yellow-lt)','var(--yellow)','พอใช้']:['var(--red-lt)','var(--red)','ต้องติดตาม']
+    const[bg,clr,lbl]=v.visit_type==='staff'?['var(--primary-lt)','var(--primary)',`ทำแล้ว ${v.score||0}/${cl.length}`]:pct>=0.8?['var(--green-lt)','var(--green)','ปกติดี']:pct>=0.5?['var(--yellow-lt)','var(--yellow)','พอใช้']:['var(--red-lt)','var(--red)','ต้องติดตาม']
     const canEdit=canEditVisit(v)
     return`<div class="visit-card ${v.visit_type}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
@@ -4645,7 +4651,7 @@ function openVisitForm(type){
   <div style="background:var(--bg);border-radius:10px;padding:10px 14px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <div style="font-size:13px;font-weight:700">รายการตรวจสอบ</div>
-      <span id="score-badge" style="padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;background:var(--red-lt);color:var(--red)">0/${cl.length} · ต้องติดตาม</span>
+      <span id="score-badge" style="padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;background:${type==='staff'?'var(--primary-lt);color:var(--primary)':'var(--red-lt);color:var(--red)'}">${type==='staff'?'ทำแล้ว ':''}0/${cl.length}${type==='staff'?'':' · ต้องติดตาม'}</span>
     </div>
     ${cl.map(([id,lbl])=>`<div class="check-item" onclick="toggleCheck('${id}')"><div class="check-box" id="cb-${id}"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label">${esc(lbl)}</span></div>`).join('')}
   </div>
@@ -4655,7 +4661,7 @@ function openVisitForm(type){
       <div style="font-size:13px;font-weight:700;color:#b91c1c">⚠️ ปัญหาที่พบ (ถ้ามี)</div>
       <span id="prob-badge" style="padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:#fef2f2;color:#b91c1c;display:none">พบ <span id="prob-count">0</span> รายการ</span>
     </div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">กดเลือกปัญหาที่พบในการเยี่ยม — จะส่งต่อโดยอัตโนมัติถ้าพบปัญหา</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">กดเลือกปัญหาที่พบในการเยี่ยม — เลือกแล้วระบบจะเปิด "ส่งต่อ รพ." ให้ (ปิดได้)</div>
     ${AOSOMO_PROBLEMS.map(([id,lbl])=>`<div class="check-item" onclick="toggleProblem('${id}')" style="border-color:#fecaca"><div class="check-box" id="pb-${id}" style="border-color:#fca5a5;background:#fff"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label" style="color:#9f1239">${esc(lbl)}</span></div>`).join('')}
   </div>
   <div style="background:var(--bg);border-radius:10px;padding:12px 14px;margin-bottom:14px;border:1px solid var(--border)">
@@ -4758,7 +4764,7 @@ function openVisitForm(type){
       <div style="font-size:13px;font-weight:700;color:#b91c1c">⚠️ ปัญหาที่พบ (ถ้ามี)</div>
       <span id="prob-badge" style="padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:#fef2f2;color:#b91c1c;display:none">พบ <span id="prob-count">0</span> รายการ</span>
     </div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">กดเลือกปัญหาที่พบในการเยี่ยม — จะส่งต่อโดยอัตโนมัติถ้าพบปัญหา</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px">กดเลือกปัญหาที่พบในการเยี่ยม — เลือกแล้วระบบจะเปิด "ส่งต่อ รพ." ให้ (ปิดได้)</div>
     ${AOSOMO_PROBLEMS.map(([id,lbl])=>`<div class="check-item" onclick="toggleProblem('${id}')" style="border-color:#fecaca"><div class="check-box" id="pb-${id}" style="border-color:#fca5a5;background:#fff"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label" style="color:#9f1239">${esc(lbl)}</span></div>`).join('')}
   </div>
   <div style="background:var(--bg);border-radius:10px;padding:12px 14px;margin-bottom:14px;border:1px solid var(--border)">
@@ -5147,6 +5153,7 @@ function toggleProblem(id){
 function updateScore(){
   const cl=_visitType==='staff'?STAFF_CHECKLIST:AOSOMO_CHECKLIST,n=_visitChecks.length,max=cl.length,pct=max>0?n/max:0
   let bg,clr,lbl
+  if(_visitType==='staff'){const b=document.getElementById('score-badge');if(b){b.textContent=`ทำแล้ว ${n}/${max}`;b.style.background='var(--primary-lt)';b.style.color='var(--primary)'}return}
   if(pct>=0.8){bg='var(--green-lt)';clr='var(--green)';lbl='ปกติดี'}else if(pct>=0.5){bg='var(--yellow-lt)';clr='var(--yellow)';lbl='พอใช้'}else{bg='var(--red-lt)';clr='var(--red)';lbl='ต้องติดตาม'}
   const b=document.getElementById('score-badge');if(b){b.textContent=`${n}/${max} · ${lbl}`;b.style.background=bg;b.style.color=clr}
 }
