@@ -48,6 +48,13 @@ const AOSOMO_CHECKLIST = [
   ['a5','มีนัดฉีดยาตามกำหนด (ทราบวันนัด)'],
   ['a6','สภาพบ้านสะอาด ปลอดภัย ไม่มีสิ่งอันตราย'],
 ]
+// แบบ อสม.: สถานะ 6 ข้อคิดจาก "ปัญหาที่พบ" (ไม่ต้องติ๊กซ้ำ) · บันทึกที่สร้างก่อนเวลานี้ยังใช้แบบติ๊กเอง
+const AOSOMO_AUTO_CHECKS_SINCE='2026-12-04T16:40:00Z'
+const AOSOMO_CHECK_PROBLEMS={a1:['p1'],a2:['p2'],a3:['p3','p7','p8'],a4:['p4'],a5:['p5'],a6:['p6']}
+let _aosomoAutoChecks=false
+function aosomoChecksFromProblems(){
+  return AOSOMO_CHECKLIST.map(([id])=>id).filter(id=>!(AOSOMO_CHECK_PROBLEMS[id]||[]).some(pid=>_visitProblems.includes(pid)))
+}
 const AOSOMO_PROBLEMS = [
   ['p7','⚠️ พูดถึงการตาย / มีความคิดหรือพยายามทำร้ายตนเอง'],
   ['p8','อาการทางจิตกำเริบ (หูแว่ว หลงผิด ไม่นอนหลายวัน)'],
@@ -1762,6 +1769,8 @@ async function openEditVisit(id){
   _oasScores={s1:0,s2:0,s3:0}
   let savedChecks=[]
   try{const saved=JSON.parse(v.checks_json||'[]');savedChecks=Array.isArray(saved)?saved:[]}catch(e){}
+  // บันทึก อสม. ที่สร้างก่อนเปลี่ยนเป็นคิดจากปัญหาที่พบ → แก้ไขด้วยรายการตรวจสอบแบบเดิม
+  window._editLegacyChecks=_visitType==='aosomo'&&!((v.created_at||'')>=AOSOMO_AUTO_CHECKS_SINCE)
   // เปิดฟอร์มเต็มเหมือนตอนเยี่ยม (จะ reset _visitChecks ภายใน)
   openVisitForm(_visitType)
   // หลัง render เสร็จ restore ค่า
@@ -1775,6 +1784,13 @@ async function openEditVisit(id){
     savedChecks.forEach(cid=>{
       _visitChecks.push(cid)
       const cb=document.getElementById('cb-'+cid);if(cb)cb.classList.add('checked')
+    })
+    // restore ปัญหาที่พบ จากบรรทัด [ปัญหาที่พบ] ในบันทึก (รวมชื่อเดิมก่อนปรับถ้อยคำ)
+    const OLD_PROB={'ผู้ป่วยหายออกจากชุมชน / ไม่พบตัว':'p1','ครอบครัวทอดทิ้ง / ดูแลผู้ป่วยไม่ได้':'p4'}
+    const probLine=(v.note||'').split('\n').find(l=>l.startsWith('[ปัญหาที่พบ]'))
+    if(probLine)probLine.slice('[ปัญหาที่พบ]'.length).split('|').map(x=>x.trim()).forEach(lbl=>{
+      const pid=AOSOMO_PROBLEMS.find(([,l])=>l===lbl)?.[0]||OLD_PROB[lbl]
+      if(pid&&!_visitProblems.includes(pid))toggleProblem(pid)
     })
     updateScore()
     // restore refer
@@ -1825,6 +1841,7 @@ async function saveEditVisit(id){
   btn.disabled=true;btn.textContent='กำลังบันทึก...'
   const photoFile=pickedPhotos('v-photo')[0]||null
   const assessment_json=getMHAssessJSON()
+  if(_aosomoAutoChecks)_visitChecks=aosomoChecksFromProblems()
   const updates={patient_name:name,village,visit_date:date,visitor,checks_json:JSON.stringify(_visitChecks),score:_visitChecks.length,note,refer,assessment_json}
   if(photoFile){
     btn.textContent='กำลังอัพโหลดรูป...'
@@ -4634,6 +4651,9 @@ function openVisitForm(type){
   if(!ov||!ct)return
   _visitType=type;_visitChecks=[];_visitProblems=[];_autoProblems=new Set();_referByAuto=false;_oasScores={s1:0,s2:0,s3:0};_redFlags=[];_ytAssess={ya:null,yati:null,sara:null};_assess10={};_mhAssess={twoq:{q1:null,q2:null,q3:null},rq:[5,5,5],st5:new Array(5).fill(null)};_gaf=null;_aims=new Array(12).fill(0);_cgb=new Array(12).fill(0);_medAdhere=null;_medReasons=[]
   const cl=type==='staff'?STAFF_CHECKLIST:AOSOMO_CHECKLIST
+  _aosomoAutoChecks=type==='aosomo'&&!window._editLegacyChecks
+  window._editLegacyChecks=false
+  if(_aosomoAutoChecks)queueMicrotask(updateScore)
   const nameOpts=allPatients.map(p=>`<option value="${esc(p.name)}" data-village="${esc(p.village||'')}">`).join('')
   ct.innerHTML=`
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
@@ -4649,10 +4669,11 @@ function openVisitForm(type){
   <div class="form-group"><label>${type==='staff'?'ผู้ออกเยี่ยม (เจ้าหน้าที่)':'อสม. ผู้ออกเยี่ยม'}</label><input type="text" id="v-visitor" value="${esc(currentDisplayName)}" placeholder="${type==='staff'?'ชื่อเจ้าหน้าที่...':'ชื่อ อสม....'}"></div>
   <div style="background:var(--bg);border-radius:10px;padding:10px 14px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <div style="font-size:13px;font-weight:700">รายการตรวจสอบ</div>
+      <div style="font-size:13px;font-weight:700">${_aosomoAutoChecks?'สถานะผู้ป่วย':'รายการตรวจสอบ'}</div>
       <span id="score-badge" style="padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;background:${type==='staff'?'var(--primary-lt);color:var(--primary)':'var(--red-lt);color:var(--red)'}">${type==='staff'?'ทำแล้ว ':''}0/${cl.length}${type==='staff'?'':' · ต้องติดตาม'}</span>
     </div>
-    ${cl.map(([id,lbl])=>`<div class="check-item" onclick="toggleCheck('${id}')"><div class="check-box" id="cb-${id}"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label">${esc(lbl)}</span></div>`).join('')}
+    ${_aosomoAutoChecks?`<div style="font-size:12px;color:var(--text3)">คิดจาก "ปัญหาที่พบ" ด้านล่าง — ไม่ได้เลือกปัญหาข้อไหน = ข้อนั้นปกติ</div>`
+      :cl.map(([id,lbl])=>`<div class="check-item" onclick="toggleCheck('${id}')"><div class="check-box" id="cb-${id}"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><span class="check-label">${esc(lbl)}</span></div>`).join('')}
   </div>
   ${type==='staff'?`
   <div style="background:#fff5f5;border-radius:10px;padding:10px 14px;margin-bottom:14px;border:1.5px solid #fecaca">
@@ -5169,9 +5190,10 @@ function toggleProblem(id,fromAuto){
   const badge=document.getElementById('prob-badge'),cnt=document.getElementById('prob-count')
   if(badge){badge.style.display=_visitProblems.length?'':'none';if(cnt)cnt.textContent=_visitProblems.length}
   if(_visitProblems.length>0){const r=document.getElementById('v-refer');if(r&&!r.checked){r.checked=true;_referByAuto=!!fromAuto}}
+  if(_aosomoAutoChecks)updateScore()
 }
 function updateScore(){
-  const cl=_visitType==='staff'?STAFF_CHECKLIST:AOSOMO_CHECKLIST,n=_visitChecks.length,max=cl.length,pct=max>0?n/max:0
+  const cl=_visitType==='staff'?STAFF_CHECKLIST:AOSOMO_CHECKLIST,n=_visitType==='aosomo'&&_aosomoAutoChecks?aosomoChecksFromProblems().length:_visitChecks.length,max=cl.length,pct=max>0?n/max:0
   let bg,clr,lbl
   if(_visitType==='staff'){const b=document.getElementById('score-badge');if(b){b.textContent=`ทำแล้ว ${n}/${max}`;b.style.background='var(--primary-lt)';b.style.color='var(--primary)'}return}
   if(pct>=0.8){bg='var(--green-lt)';clr='var(--green)';lbl='ปกติดี'}else if(pct>=0.5){bg='var(--yellow-lt)';clr='var(--yellow)';lbl='พอใช้'}else{bg='var(--red-lt)';clr='var(--red)';lbl='ต้องติดตาม'}
@@ -5407,6 +5429,7 @@ async function saveVisitRecord(){
   }
   try{
     const assessment_json=getMHAssessJSON()
+    if(_aosomoAutoChecks)_visitChecks=aosomoChecksFromProblems()
     const{data:savedVisit,error}=await sb.from('home_visits').insert({patient_id:found?.id||null,patient_name:name,village,visit_type:_visitType,visit_date:date,visitor,checks_json:JSON.stringify(_visitChecks),score:_visitChecks.length,note:fullNote,refer,photo_url:photoUrl,assessment_json}).select('id').single()
     if(error)throw error
     if(savedVisit)_markOwnWrite(savedVisit.id)
